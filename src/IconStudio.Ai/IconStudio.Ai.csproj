@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Inférence ONNX Runtime (processeur uniquement, aucune carte graphique requise). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>IconStudio.Ai</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.29.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\IconStudio.Core\IconStudio.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Cœur métier : aucune dépendance externe, testable sans interface ni IA. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>IconStudio.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

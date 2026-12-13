@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Permet de compiler depuis Linux/macOS (intégration continue) ; l'application reste Windows uniquement. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>IconStudio.App</RootNamespace>
+    <AssemblyName>IconStudio</AssemblyName>
+    <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
+    <!-- Le thème Fluent de WPF (clair/sombre selon Windows) est encore marqué « expérimental ». -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- Mémoire : ramasse-miettes « poste de travail » non concurrent = moins de fils et moins de RAM. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <!-- Réglages de publication (installateur) : autonome, précompilé pour un démarrage rapide. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IconStudio.Core\IconStudio.Core.csproj" />
+    <ProjectReference Include="..\IconStudio.Ai\IconStudio.Ai.csproj" />
+  </ItemGroup>
+
+  <!-- Modèles d'IA (préparés par scripts/prepare_models.py). Absents = l'application fonctionne sans IA. -->
+  <ItemGroup>
+    <None Include="..\..\models\*.onnx" Link="models\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

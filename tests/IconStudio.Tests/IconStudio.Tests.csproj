@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tests automatisés du cœur. Volontairement sans framework de test (aucune dépendance à télécharger) :
+    lancer « dotnet run -c Release (projet tests/IconStudio.Tests) ». Code de sortie 0 = tout est vert.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\IconStudio.Core\IconStudio.Core.csproj" />
+  </ItemGroup>
+</Project>
