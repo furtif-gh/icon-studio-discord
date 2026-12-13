@@ -1,0 +1,107 @@
+# Construction automatique sur les serveurs de GitHub (Windows).
+# - À chaque envoi sur « main » ou proposition de modification : tests + construction (fichiers téléchargeables
+#   dans l'onglet Actions, rubrique « Artifacts »).
+# - À chaque étiquette « v1.2.3 » : publication d'une version (installateur + version portable) dans « Releases ».
+name: Construction
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write # nécessaire uniquement pour créer la « Release » lors d'une étiquette
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v6
+
+      - name: Installation de .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Installation de Python (préparation des modèles)
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Préparation des modèles d'IA
+        run: |
+          python -m pip install --disable-pip-version-check --quiet numpy onnx onnxruntime
+          python scripts/prepare_models.py
+
+      - name: Tests automatisés
+        run: dotnet run -c Release --project tests/IconStudio.Tests
+
+      - name: Numéro de version
+        id: version
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '1.0.0' }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Étiquette invalide : utilisez la forme v1.2.3" }
+          "value=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Publication de l'application (autonome, Windows 64 bits)
+        run: dotnet publish src/IconStudio.App/IconStudio.App.csproj -c Release -r win-x64 -o publish -p:Version=${{ steps.version.outputs.value }}
+
+      - name: Contrôle du contenu publié
+        shell: pwsh
+        run: |
+          foreach ($f in 'IconStudio.exe', 'onnxruntime.dll', 'models/segmentation.onnx', 'models/upscale-x4.onnx') {
+            if (-not (Test-Path (Join-Path publish $f))) { throw "Fichier manquant dans la publication : $f" }
+          }
+          $size = (Get-ChildItem publish -Recurse | Measure-Object Length -Sum).Sum / 1MB
+          Write-Host ("Taille installée : {0:N1} Mo" -f $size)
+
+      - name: Installateur (Inno Setup)
+        shell: pwsh
+        run: |
+          function Find-Iscc {
+            Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) { choco install innosetup -y --no-progress | Out-Null; $iscc = Find-Iscc }
+          if (-not $iscc) { throw "Inno Setup est introuvable." }
+          & $iscc.FullName "/DAppVersion=${{ steps.version.outputs.value }}" installer\IconStudio.iss
+          if ($LASTEXITCODE -ne 0) { throw "La création de l'installateur a échoué." }
+
+      - name: Version portable et empreintes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path publish\* -DestinationPath "dist\IconStudio-${{ steps.version.outputs.value }}-portable.zip"
+          Get-ChildItem dist -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding utf8 dist\SHA256SUMS.txt
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Fichiers téléchargeables (onglet Actions)
+        uses: actions/upload-artifact@v6
+        with:
+          name: IconStudio-${{ steps.version.outputs.value }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publication de la version (Releases)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem dist -File).FullName
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # Version déjà créée depuis l'interface de GitHub : on y ajoute les fichiers.
+            gh release upload $env:GITHUB_REF_NAME $files --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME $files --title "Icon Studio ${{ steps.version.outputs.value }}" --notes-file CHANGELOG.md
+          }
+          if ($LASTEXITCODE -ne 0) { throw "La publication de la version a échoué." }
